@@ -51,7 +51,7 @@ function renderCategoryOptions() {
     categories
       .map(
         (category) =>
-          `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`,
+          `<option value="${escapeHtml(category)}">${escapeHtml(capitalizeText(category))}</option>`,
       )
       .join("");
 
@@ -61,7 +61,10 @@ function renderCategoryOptions() {
   ruleCategorySelect.value = state.filters.category;
 
   ruleCategoryOptions.innerHTML = categories
-    .map((category) => `<option value="${escapeHtml(category)}"></option>`)
+    .map(
+      (category) =>
+        `<option value="${escapeHtml(category)}">${escapeHtml(capitalizeText(category))}</option>`,
+    )
     .join("");
 }
 
@@ -121,7 +124,7 @@ export function renderRules() {
               <span class="cell-tags">${tagsMarkup(rule.tags)}</span>
             </span>
           </td>
-          <td data-label="Categoría"><span class="tag">${escapeHtml(rule.category)}</span></td>
+          <td data-label="Categoría"><span class="tag">${escapeHtml(capitalizeText(rule.category))}</span></td>
           <td data-label="Severidad">${severityBadge(rule.severity)}</td>
           <td data-label="Estado">${statusMarkup(rule.active)}</td>
           <td data-label="Actualizada" class="cell-updated">

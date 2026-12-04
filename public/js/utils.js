@@ -74,6 +74,13 @@ export function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+/** Turns an uppercase category such as "API SECURITY" into "Api Security". */
+export function capitalizeText(value) {
+  return String(value ?? "")
+    .toLowerCase()
+    .replace(/(^|[\s/_-])(\p{L})/gu, (_match, separator, letter) => separator + letter.toUpperCase());
+}
+
 export function showFormError(element, message) {
   // Unhide first so assistive tech announces the text as a change inside a
   // visible alert region.
