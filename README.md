@@ -57,7 +57,7 @@ La idea central: las personas mantienen las reglas desde el panel, y los agentes
 
 - **Persistencia:** archivos JSON y Markdown en `data/`. No hay base de datos externa.
 - **Escrituras atómicas:** se escribe a `.tmp` y luego `rename()`, para no dejar archivos corruptos.
-- **Sesiones humanas:** cookie firmada `session`, `HttpOnly`, `SameSite=Strict`, 8 horas de duración.
+- **Sesiones humanas:** cookie firmada `session` en desarrollo y `__Host-crr_session` en producción, `HttpOnly`, `SameSite=Strict`, 8 horas de duración.
 - **Tokens MCP:** se guardan solo como hash SHA-256. El token en claro se muestra **una única vez** al crearlo.
 - **Aislamiento:** una cookie de sesión no sirve para `/mcp`, y un token MCP no sirve para `/api/*`.
 
@@ -76,7 +76,8 @@ El borrado por defecto es lógico (`active: false`). El borrado físico (`DELETE
 
 - **Node.js >= 22.12**
 - npm
-- No hace falta base de datos, Docker ni servicios externos.
+- No hace falta base de datos ni servicios externos.
+- Docker es opcional para desarrollo, y es el formato recomendado para desplegar.
 
 ---
 
@@ -108,6 +109,13 @@ INITIAL_ADMIN_PASSWORD=change-me-please
 INITIAL_ADMIN_GITHUB_USERNAME=admin
 
 SESSION_SECRET=replace-with-a-long-random-string-of-at-least-32-chars
+
+# Opcionales / despliegue
+TRUST_PROXY=false
+# En producción es obligatorio; en local dejalo sin definir para derivarlo del request.
+# PUBLIC_BASE_URL=https://rules.example.com
+CORS_ORIGINS=
+# DOCS_ENABLED=true
 ```
 
 Notas:
@@ -116,8 +124,11 @@ Notas:
   ```bash
   node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
   ```
-- `INITIAL_ADMIN_PASSWORD` debe tener **al menos 8 caracteres**.
+- `INITIAL_ADMIN_PASSWORD` debe tener **al menos 8 caracteres**. En producción, si `data/users.json` todavía no existe, debe tener **12 o más** y no ser un valor por defecto.
 - `DATA_DIR` se resuelve relativo al directorio desde donde ejecutás el proceso.
+- `PUBLIC_BASE_URL` es **obligatorio en producción** y se usa para validar el `Origin` de requests mutantes. Debe ser un origen exacto, sin path.
+- `TRUST_PROXY=1` es lo recomendado detrás de un ALB; deja `false` si el servidor es accesible directamente.
+- `DOCS_ENABLED` vale `false` en producción por defecto; ponelo en `true` solo si necesitás Swagger UI.
 
 ### 3. Arrancar en desarrollo
 
@@ -153,6 +164,54 @@ HOST=0.0.0.0
 
 Con `NODE_ENV=production` la cookie de sesión se marca `Secure`, por lo que **el sitio debe servirse por HTTPS**. Si lo probás por HTTP en producción, el login va a responder 200 pero el navegador no guardará la cookie y vas a quedar en un loop de login.
 
+### 5. Docker
+
+La imagen es multi-stage, corre como usuario `node` (no root) y no incluye dependencias de desarrollo ni secretos.
+
+```bash
+docker build -t company-rules-mcp .
+docker run --rm -p 3000:3000 \
+  --env-file .env \
+  -e NODE_ENV=development \
+  -e HOST=0.0.0.0 \
+  -e DATA_DIR=/data \
+  -v "$PWD/data:/data" \
+  company-rules-mcp
+```
+
+Para probar con Compose:
+
+```bash
+docker compose up --build
+```
+
+Notas:
+
+- La imagen define `NODE_ENV=production`, `HOST=0.0.0.0` y `DATA_DIR=/data`. Para probar por HTTP local, Compose fuerza `NODE_ENV=development` porque la cookie `Secure` no funciona sin HTTPS.
+- El healthcheck del contenedor consulta `GET /healthz`.
+- En producción usá un volumen persistente para `/data` (EFS, EBS o el disco de la instancia). Sin volumen, las reglas, usuarios y tokens se pierden al recrear el contenedor.
+- El contenedor corre como UID/GID `1000` (`node`). Si usás un bind mount en Linux y ves errores de permisos, ejecutá `sudo chown -R 1000:1000 data` o usá un volumen nombrado.
+- El contenedor no debe recibir secretos dentro de la imagen: pasalos por variables de entorno o un secret manager.
+
+### 6. Despliegue en AWS
+
+Guía completa: [`docs/DEPLOY-AWS.md`](docs/DEPLOY-AWS.md).
+
+Resumen de la opción recomendada para minimizar costo:
+
+- Una instancia **Lightsail 1 GB (~US$7/mes)** con Docker.
+- **Caddy** como reverse proxy y TLS automático.
+- Datos persistentes en `./data` (disco de la instancia).
+- Contenedor publicado solo en `127.0.0.1:3000`.
+
+```bash
+cp .env.example .env.production   # editar secretos y dominio
+mkdir -p data && sudo chown -R 1000:1000 data
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+ECS Fargate + ALB + EFS (~US$30–40/mes) queda como migración futura si hace falta alta disponibilidad.
+
 ---
 
 ## Uso humano (UI y API REST)
@@ -174,7 +233,7 @@ Con el servidor levantado:
 
 El documento OpenAPI 3.0.3 vive en [`src/openapi.ts`](./src/openapi.ts) y cubre tanto la API REST como el endpoint MCP. Se mantiene de forma explícita porque las rutas validan con Zod y no declaran JSON Schemas de Fastify; si agregás o cambiás un endpoint, actualizá también ese archivo. El JSON de `/docs/json` también sirve para generar clients o tipados.
 
-> `/docs` no requiere autenticación y no expone secretos, solo contratos. Si el servidor es accesible fuera de la red interna, restringí `/docs` en el reverse proxy o firewall.
+> `/docs` no requiere autenticación y no expone secretos, solo contratos. En producción está **deshabilitado por defecto**; se habilita con `DOCS_ENABLED=true`. Si lo habilitás en un servidor accesible desde internet, restringilo en el reverse proxy o firewall.
 
 Para probar endpoints protegidos desde Swagger UI:
 
@@ -221,7 +280,7 @@ curl -s -b cookies.txt http://127.0.0.1:3000/api/rules \
   -d '{
     "id": "SEC-001",
     "title": "Validación de entrada y sanitización",
-    "category": "security",
+    "category": "SECURITY",
     "tags": ["api", "validation", "zod"],
     "severity": "mandatory",
     "content": "# Validación\n\nValidá toda entrada con Zod y rechazá campos desconocidos."
@@ -248,8 +307,13 @@ Reglas de formato:
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | `GET` | `/api/tokens` | Lista tokens (sin hash ni secreto) |
-| `POST` | `/api/tokens` | Crea `{ name }` y devuelve `{ token, id, name, active, createdAt, lastUsedAt }` |
+| `POST` | `/api/tokens` | Crea `{ name, expiresInDays?, owner? }` y devuelve `{ token, id, name, active, scopes, expiresAt, owner, createdAt, lastUsedAt }` |
 | `DELETE` | `/api/tokens/:id` | Revoca el token (`active: false`) |
+
+- `expiresInDays` es opcional y vale **90 por defecto** (mínimo 1, máximo 365).
+- `owner` es opcional; si se omite se usa el email del admin que creó el token.
+- Los tokens nuevos tienen el scope `rules:read` y una fecha de expiración. Los tokens legacy sin `expiresAt` siguen funcionando hasta que se revoquen.
+- `lastUsedAt` se actualiza como máximo cada 5 minutos para no escribir en disco en cada request MCP.
 
 El campo `token` de la respuesta de creación es el **único momento** en que se ve el secreto. Guardalo en el gestor de secretos del proyecto/agente.
 
@@ -300,10 +364,10 @@ Solo hay tres tools, todas de lectura y todas operan únicamente sobre reglas co
 Lista compacta de reglas, **sin** el Markdown (para ahorrar contexto).
 
 ```json
-{ "category": "security", "tag": "api" }
+{ "category": "SECURITY", "tag": "api" }
 ```
 
-Ambos filtros son opcionales y se combinan con AND. La comparación de `category`/`tag` es exacta.
+Ambos filtros son opcionales y se combinan con AND. La comparación de `category`/`tag` es exacta; `category` se normaliza a mayúsculas (`security` y `SECURITY` son equivalentes).
 
 Respuesta:
 
@@ -313,7 +377,7 @@ Respuesta:
     {
       "id": "SEC-001",
       "title": "Validación de entrada y sanitización",
-      "category": "security",
+      "category": "SECURITY",
       "tags": ["api", "validation", "zod"],
       "severity": "mandatory",
       "version": 3
@@ -337,7 +401,7 @@ Respuesta:
   "meta": {
     "id": "SEC-001",
     "title": "Validación de entrada y sanitización",
-    "category": "security",
+    "category": "SECURITY",
     "tags": ["api", "validation", "zod"],
     "severity": "mandatory",
     "version": 3,
@@ -369,7 +433,7 @@ Respuesta:
     {
       "id": "SEC-002",
       "title": "Gestión de secretos",
-      "category": "security",
+      "category": "SECURITY",
       "tags": ["secrets"],
       "severity": "recommended",
       "version": 1,
@@ -640,9 +704,15 @@ Detené el servidor y borrá `data/`. En el próximo arranque se vuelve a crear 
 
 - **Nunca** commitees `.env`, `data/` ni tokens. Ya están en `.gitignore`.
 - Usá HTTPS en producción. Las cookies `Secure` y los bearer tokens viajan en cada request.
+- En producción la cookie se llama `__Host-crr_session` y exige `Secure`, `Path=/` y ningún `Domain`.
 - El token MCP se muestra una sola vez. Guardalo en un secret manager, no en el repo.
-- Revocá tokens que ya no se usen (`DELETE /api/tokens/:id`); el cambio es inmediato.
+- Los tokens nuevos expiran (90 días por defecto) y tienen scope `rules:read`. Revocá los que ya no se usen (`DELETE /api/tokens/:id`); el cambio es inmediato.
 - Rotar `SESSION_SECRET` invalida todas las sesiones humanas activas.
 - El MCP es de solo lectura **por diseño**: no existen tools, resources ni prompts de escritura.
-- El servidor no implementa CORS. La UI es same-origin; si necesitás consumir la API desde otro dominio, agregá CORS explícito y restringido.
+- **CORS está deshabilitado por defecto** (same-origin). Si necesitás un cliente browser, configurá `CORS_ORIGINS` con orígenes exactos; nunca uses `*` con credenciales. Cursor/OpenCode/CI no necesitan CORS.
+- **`/docs` está deshabilitado en producción** por defecto. Se habilita explícitamente con `DOCS_ENABLED=true`.
+- **Rate limiting:** global suave y límites más estrictos en login, creación de tokens y `/mcp`. El store es en memoria, pensado para una sola instancia.
+- **Headers de seguridad:** Helmet aplica CSP, `nosniff`, `Referrer-Policy`, `frame-ancestors 'none'` y HSTS en producción.
+- **`/healthz`** es público, sin datos sensibles, para el healthcheck del contenedor/ALB.
+- **`TRUST_PROXY`**: detrás de un ALB configurá `TRUST_PROXY=1` para que el rate limit y los logs usen la IP real. No lo actives si el servidor es accesible directamente.
 - Los usuarios desactivados pierden acceso de inmediato, incluso con una cookie vigente.

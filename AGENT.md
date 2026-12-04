@@ -10,7 +10,8 @@ Servidor interno en Node.js + TypeScript + Fastify que centraliza reglas de la c
 ## Stack y convenciones
 
 - **Runtime:** Node.js (ESM `"type": "module"`), TypeScript estricto.
-- **Framework HTTP:** Fastify + `@fastify/static` + `@fastify/cookie`.
+- **Framework HTTP:** Fastify + `@fastify/static` + `@fastify/cookie` + `@fastify/helmet` + `@fastify/cors` + `@fastify/rate-limit`.
+- **Deploy:** Docker multi-stage (non-root) + `docker-compose.prod.yml` + Caddy en Lightsail; ver `docs/DEPLOY-AWS.md`.
 - **MCP:** `@modelcontextprotocol/server` + `@modelcontextprotocol/fastify` + `zod`.
 - **Persistencia:** Sistema de archivos local (`node:fs/promises`) bajo `data/`. Prohibido añadir bases de datos externas salvo cambio explícito en `SPEC.md`.
 - **Criptografía/Auth:** `node:crypto` nativo (`scryptSync`, `timingSafeEqual`, `randomBytes`). Sin dependencias OAuth de terceros.
