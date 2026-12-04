@@ -37,7 +37,7 @@ export const CONTENT_INLINE_THRESHOLD = 1200
 const SNIPPET_RADIUS = 120
 
 const listRulesInputSchema = z.object({
-  category: z.string().trim().min(1).optional(),
+  category: z.string().trim().min(1).toUpperCase().optional(),
   tag: z.string().trim().min(1).optional(),
 })
 

@@ -66,8 +66,10 @@ const categoryQuery: OpenAPIV3.ParameterObject = {
   name: 'category',
   in: 'query',
   required: false,
-  description: 'Filtra por categoría exacta (por ejemplo `security` o `architecture`).',
-  schema: { type: 'string', example: 'security' },
+  description:
+    'Filtra por categoría exacta. Las categorías se normalizan a mayúsculas (por ejemplo ' +
+    '`SECURITY` o `ARCHITECTURE`).',
+  schema: { type: 'string', example: 'SECURITY' },
 }
 
 const tagQuery: OpenAPIV3.ParameterObject = {
@@ -281,7 +283,7 @@ export const openApiDocument: OpenAPIV3.Document = {
             example: 'SEC-001',
           },
           title: { type: 'string', example: 'Validación de entrada y sanitización' },
-          category: { type: 'string', example: 'security' },
+          category: { type: 'string', example: 'SECURITY' },
           tags: {
             type: 'array',
             items: { type: 'string' },
@@ -321,7 +323,7 @@ export const openApiDocument: OpenAPIV3.Document = {
         properties: {
           id: { type: 'string', example: 'SEC-001' },
           title: { type: 'string', example: 'Validación de entrada y sanitización' },
-          category: { type: 'string', example: 'security' },
+          category: { type: 'string', example: 'SECURITY' },
           tags: { type: 'array', items: { type: 'string' } },
           severity: { type: 'string', enum: ['mandatory', 'recommended', 'optional'] },
           version: { type: 'integer', minimum: 1 },
@@ -370,7 +372,7 @@ export const openApiDocument: OpenAPIV3.Document = {
             example: 'SEC-001',
           },
           title: { type: 'string', minLength: 1, example: 'Validación de entrada y sanitización' },
-          category: { type: 'string', minLength: 1, example: 'security' },
+          category: { type: 'string', minLength: 1, example: 'SECURITY' },
           tags: {
             type: 'array',
             items: { type: 'string', minLength: 1 },
@@ -505,7 +507,7 @@ export const openApiDocument: OpenAPIV3.Document = {
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: 'list_rules', arguments: { category: 'security' } },
+          params: { name: 'list_rules', arguments: { category: 'SECURITY' } },
         },
       },
 

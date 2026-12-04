@@ -10,7 +10,7 @@ import {
 } from "../storage/rules.repo.js";
 
 const listQuerySchema = z.object({
-  category: z.string().trim().min(1).optional(),
+  category: z.string().trim().min(1).toUpperCase().optional(),
   tag: z.string().trim().min(1).optional(),
   active: z.enum(["true", "false"]).optional(),
 });
