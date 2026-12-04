@@ -16,12 +16,12 @@ interface ErrorBody {
   error: { code: string; message: string }
 }
 
-async function setup(t: TestContext): Promise<{
+async function setup(t: TestContext, env: NodeJS.ProcessEnv = {}): Promise<{
   app: Awaited<ReturnType<typeof createTestApp>>['app']
   adminCookie: string
   editorCookie: string
 }> {
-  const { app } = await createTestApp(t)
+  const { app } = await createTestApp(t, env)
   const adminCookie = await loginAs(app, TEST_ADMIN.email, TEST_ADMIN.password)
 
   const createResponse = await app.inject({
@@ -71,7 +71,7 @@ test('user management rejects editors with 403', async (t) => {  const { app, ed
 })
 
 test('admin lists users without password hashes', async (t) => {
-  const { app, adminCookie } = await setup(t)
+  const { app, adminCookie } = await setup(t, { TRUST_PROXY: '1' })
 
   const response = await app.inject({
     method: 'GET',
@@ -127,7 +127,7 @@ test('admin creates a user and duplicates return 409', async (t) => {
 })
 
 test('admin patches role, password and active state', async (t) => {
-  const { app, adminCookie } = await setup(t)
+  const { app, adminCookie } = await setup(t, { TRUST_PROXY: '1' })
 
   const createResponse = await app.inject({
     method: 'POST',
@@ -159,6 +159,7 @@ test('admin patches role, password and active state', async (t) => {
   const newPasswordLogin = await app.inject({
     method: 'POST',
     url: '/api/auth/login',
+    headers: { 'x-forwarded-for': '198.51.100.10' },
     payload: { email: 'target@company.com', password: 'brand-new-password' },
   })
   assert.equal(newPasswordLogin.statusCode, 200)
@@ -166,6 +167,7 @@ test('admin patches role, password and active state', async (t) => {
   const oldPasswordLogin = await app.inject({
     method: 'POST',
     url: '/api/auth/login',
+    headers: { 'x-forwarded-for': '198.51.100.11' },
     payload: { email: 'target@company.com', password: 'original-password' },
   })
   assert.equal(oldPasswordLogin.statusCode, 401)
@@ -182,6 +184,7 @@ test('admin patches role, password and active state', async (t) => {
   const deactivatedLogin = await app.inject({
     method: 'POST',
     url: '/api/auth/login',
+    headers: { 'x-forwarded-for': '198.51.100.12' },
     payload: { email: 'target@company.com', password: 'brand-new-password' },
   })
   assert.equal(deactivatedLogin.statusCode, 401)

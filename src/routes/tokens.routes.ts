@@ -56,7 +56,7 @@ export const tokensRoutes: FastifyPluginAsync<TokensRoutesOptions> = async (app,
 
   app.post(
     '/',
-    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const body = createTokenBodySchema.parse(request.body)
       const currentUser = getSessionUser(request)

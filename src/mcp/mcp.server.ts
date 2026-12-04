@@ -246,7 +246,9 @@ export function mountMcpServer(app: FastifyInstance, options: MountMcpServerOpti
     preHandler: guard,
     config: {
       rateLimit: {
-        max: 120,
+        // Legitimate sessions use three calls (list, search and get). Keep
+        // enough room for retries, while making token abuse expensive.
+        max: (_request, key) => (key.startsWith('mcp:') ? 20 : 10),
         timeWindow: '1 minute',
         // Key by bearer token so each agent gets its own bucket. Guessing a
         // 256-bit token is infeasible; malformed/missing tokens fall back to IP.

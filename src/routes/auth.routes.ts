@@ -22,7 +22,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
 
   app.post(
     '/login',
-    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    { config: { rateLimit: { max: 3, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const body = loginBodySchema.parse(request.body)
       const user = await usersRepo.findByEmail(body.email)

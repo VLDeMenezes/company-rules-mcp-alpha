@@ -115,7 +115,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   await app.register(rateLimit, {
     global: true,
-    max: 300,
+    max: 60,
     timeWindow: '1 minute',
     allowList: (request) => request.url === '/healthz',
     addHeaders: {

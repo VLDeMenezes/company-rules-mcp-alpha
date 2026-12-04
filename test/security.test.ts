@@ -44,7 +44,7 @@ test('the health endpoint is public and never cached', async (t) => {
 test('login is rate limited per IP', async (t) => {
   const { app } = await createTestApp(t)
 
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     const response = await app.inject({
       method: 'POST',
       url: '/api/auth/login',
