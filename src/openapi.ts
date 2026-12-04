@@ -166,16 +166,17 @@ export const openApiDocument: OpenAPIV3.Document = {
         name: 'session',
         description:
           'Cookie firmada, HttpOnly y SameSite=Strict emitida por `POST /api/auth/login`. ' +
-          'Dura 8 horas. El navegador la envía automáticamente en requests same-origin.',
+          'Dura 8 horas. En producción se llama `__Host-crr_session` y requiere HTTPS. ' +
+          'El navegador la envía automáticamente en requests same-origin.',
       },
       mcpBearer: {
         type: 'http',
         scheme: 'bearer',
         bearerFormat: 'MCP token (mcp_...)',
         description:
-          'Token MCP creado por un administrador en `POST /api/tokens`. Se guarda hasheado y ' +
-          'puede revocarse en cualquier momento. No confundir con la cookie de sesión: ' +
-          '`/mcp` ignora cookies.',
+          'Token MCP creado por un administrador en `POST /api/tokens`. Se guarda hasheado, ' +
+          'tiene scope `rules:read` y expira (90 días por defecto); puede revocarse en cualquier ' +
+          'momento. No confundir con la cookie de sesión: `/mcp` ignora cookies.',
       },
     },
 
@@ -441,22 +442,64 @@ export const openApiDocument: OpenAPIV3.Document = {
             description: 'Nombre identificable del consumidor, por ejemplo el proyecto o agente.',
             example: 'proyecto-pagos-agent',
           },
+          expiresInDays: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 365,
+            default: 90,
+            description: 'Días de vigencia del token. Por defecto 90.',
+            example: 90,
+          },
+          owner: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 200,
+            description:
+              'Persona, equipo o proyecto responsable. Si se omite, se usa el email del admin.',
+            example: 'equipo-pagos',
+          },
         },
       },
 
       Token: {
         type: 'object',
-        required: ['id', 'name', 'active', 'createdAt', 'lastUsedAt'],
+        required: [
+          'id',
+          'name',
+          'active',
+          'scopes',
+          'expiresAt',
+          'owner',
+          'createdAt',
+          'lastUsedAt',
+        ],
         properties: {
           id: { type: 'string', example: 'tok_ab12cd34ef56' },
           name: { type: 'string', example: 'proyecto-pagos-agent' },
           active: { type: 'boolean', example: true },
+          scopes: {
+            type: 'array',
+            items: { type: 'string', enum: ['rules:read'] },
+            example: ['rules:read'],
+          },
+          expiresAt: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+            description: 'Los tokens nuevos expiran; los legacy sin fecha se consideran vigentes.',
+          },
+          owner: {
+            type: 'string',
+            nullable: true,
+            description: 'Persona, equipo o proyecto responsable del token.',
+          },
           createdAt: { type: 'string', format: 'date-time' },
           lastUsedAt: {
             type: 'string',
             format: 'date-time',
             nullable: true,
-            description: 'Se actualiza en cada request MCP autenticado con este token.',
+            description:
+              'Se actualiza como máximo cada 5 minutos para evitar escrituras en el hot path.',
           },
         },
       },
@@ -783,8 +826,9 @@ export const openApiDocument: OpenAPIV3.Document = {
         tags: ['Tokens'],
         summary: 'Crear token MCP',
         description:
-          'Solo `admin`. Genera un token de solo lectura y devuelve el secreto en claro **una ' +
-          'única vez**. El servidor almacena solo su hash SHA-256.',
+          'Solo `admin`. Genera un token de solo lectura con scope `rules:read` y expiración ' +
+          '(90 días por defecto) y devuelve el secreto en claro **una única vez**. El servidor ' +
+          'almacena solo su hash SHA-256.',
         operationId: 'createToken',
         security: sessionSecurity,
         requestBody: {

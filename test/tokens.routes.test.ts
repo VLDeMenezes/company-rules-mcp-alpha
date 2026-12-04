@@ -7,6 +7,9 @@ interface TokenView {
   id: string
   name: string
   active: boolean
+  scopes: string[]
+  expiresAt: string | null
+  owner: string | null
   createdAt: string
   lastUsedAt: string | null
 }
@@ -106,6 +109,9 @@ test('admin creates a token, sees it once and lists it without the hash', async 
     id: created.id,
     name: created.name,
     active: true,
+    scopes: ['rules:read'],
+    expiresAt: created.expiresAt,
+    owner: 'admin@company.com',
     createdAt: created.createdAt,
     lastUsedAt: null,
   })

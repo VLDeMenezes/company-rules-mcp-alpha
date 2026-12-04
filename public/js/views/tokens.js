@@ -26,14 +26,26 @@ export function renderTokens() {
 
   const rows = state.tokens
     .map((token) => {
+      const expired = token.expiresAt !== null && Date.parse(token.expiresAt) <= Date.now()
       const revokeButton = token.active
         ? `<button class="btn btn-small btn-danger" type="button" data-action="revoke-token" data-id="${escapeHtml(token.id)}" data-name="${escapeHtml(token.name)}" aria-label="Revocar token ${escapeHtml(token.name)}">${ICONS.trash}<span>Revocar</span></button>`
         : '<span class="cell-muted">Revocado</span>'
 
+      const statusMarkup = !token.active
+        ? tokenStatusMarkup(false)
+        : expired
+          ? `<span class="status status-inactive">${ICONS.minus}Vencido</span>`
+          : tokenStatusMarkup(true)
+
+      const expiryMarkup = token.expiresAt
+        ? `<time datetime="${escapeHtml(token.expiresAt)}">${escapeHtml(formatDate(token.expiresAt))}</time>`
+        : '<span class="cell-muted">Sin vencimiento</span>'
+
       return `
         <tr>
           <td data-label="Nombre"><span class="cell-title">${escapeHtml(token.name)}</span></td>
-          <td data-label="Estado">${tokenStatusMarkup(token.active)}</td>
+          <td data-label="Estado">${statusMarkup}</td>
+          <td data-label="Expira">${expiryMarkup}</td>
           <td data-label="Creado"><time datetime="${escapeHtml(token.createdAt)}">${escapeHtml(formatDate(token.createdAt))}</time></td>
           <td data-label="Último uso">${
             token.lastUsedAt
@@ -54,6 +66,7 @@ export function renderTokens() {
           <tr>
             <th scope="col">Nombre</th>
             <th scope="col">Estado</th>
+            <th scope="col">Expira</th>
             <th scope="col">Creado</th>
             <th scope="col">Último uso</th>
             <th scope="col">Acciones</th>

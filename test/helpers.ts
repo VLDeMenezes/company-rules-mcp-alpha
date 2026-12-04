@@ -36,7 +36,10 @@ export async function createTempDir(t: TestContext): Promise<string> {
  * Boots a fully wired Fastify app against a fresh temp data directory with the
  * initial admin seeded. The app is closed automatically when the test finishes.
  */
-export async function createTestApp(t: TestContext): Promise<TestAppContext> {
+export async function createTestApp(
+  t: TestContext,
+  env: NodeJS.ProcessEnv = {},
+): Promise<TestAppContext> {
   const dataDir = await createTempDir(t)
 
   const config = loadConfig({
@@ -46,6 +49,7 @@ export async function createTestApp(t: TestContext): Promise<TestAppContext> {
     INITIAL_ADMIN_PASSWORD: TEST_ADMIN.password,
     INITIAL_ADMIN_GITHUB_USERNAME: TEST_ADMIN.githubUsername,
     SESSION_SECRET: TEST_SESSION_SECRET,
+    ...env,
   })
 
   await ensureDir(dataDir)

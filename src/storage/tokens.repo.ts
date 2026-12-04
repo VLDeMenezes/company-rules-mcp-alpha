@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import { z } from 'zod'
 import { StorageError } from './errors.js'
@@ -8,11 +8,21 @@ const tokenHashSchema = z
   .string()
   .regex(/^[0-9a-f]{64}$/, 'Token hash must be a lowercase SHA-256 hex string')
 
+export const TOKEN_SCOPES = ['rules:read'] as const
+export const tokenScopeSchema = z.enum(TOKEN_SCOPES)
+export type TokenScope = z.infer<typeof tokenScopeSchema>
+
 export const mcpTokenSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   tokenHash: tokenHashSchema,
   active: z.boolean(),
+  /** Missing on tokens created before scopes were introduced; default to read-only. */
+  scopes: z.array(tokenScopeSchema).min(1).default([...TOKEN_SCOPES]),
+  /** Missing/null means the legacy token never expires. New tokens always get a date. */
+  expiresAt: z.iso.datetime().nullable().default(null),
+  /** Optional human/project that owns the token. */
+  owner: z.string().min(1).nullable().default(null),
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime().nullable(),
 })
@@ -26,6 +36,9 @@ export function tokensFilePath(dataDir: string): string {
 const createTokenInputSchema = z.object({
   name: z.string().trim().min(1),
   tokenHash: tokenHashSchema,
+  scopes: z.array(tokenScopeSchema).min(1).default([...TOKEN_SCOPES]),
+  expiresAt: z.iso.datetime().nullable().default(null),
+  owner: z.string().trim().min(1).nullable().default(null),
 })
 
 export type CreateTokenInput = z.input<typeof createTokenInputSchema>
@@ -68,8 +81,19 @@ export function createTokensRepo(options: { dataDir: string }): TokensRepo {
 
     async findActiveByTokenHash(tokenHash) {
       const normalized = tokenHash.trim().toLowerCase()
+      const target = Buffer.from(normalized, 'hex')
+      if (target.length !== 32) return null
+
       const tokens = await readTokens()
-      return tokens.find((token) => token.active && token.tokenHash === normalized) ?? null
+      for (const token of tokens) {
+        if (!token.active) continue
+
+        const candidate = Buffer.from(token.tokenHash, 'hex')
+        if (candidate.length !== target.length) continue
+        if (timingSafeEqual(candidate, target)) return token
+      }
+
+      return null
     },
 
     async create(rawInput) {
@@ -81,6 +105,9 @@ export function createTokensRepo(options: { dataDir: string }): TokensRepo {
         name: input.name,
         tokenHash: input.tokenHash,
         active: true,
+        scopes: input.scopes,
+        expiresAt: input.expiresAt,
+        owner: input.owner,
         createdAt: new Date().toISOString(),
         lastUsedAt: null,
       }

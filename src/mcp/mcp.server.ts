@@ -10,7 +10,8 @@ import {
 } from '@modelcontextprotocol/server'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { createMcpAuthGuard } from '../auth/mcp-auth.guard.js'
+import { hashToken } from '../auth/crypto.js'
+import { createMcpAuthGuard, parseBearerToken } from '../auth/mcp-auth.guard.js'
 import type { RuleFilters, RuleMeta, RuleSeverity, RulesRepo } from '../storage/rules.repo.js'
 import type { TokensRepo } from '../storage/tokens.repo.js'
 
@@ -243,6 +244,18 @@ export function mountMcpServer(app: FastifyInstance, options: MountMcpServerOpti
     method: ['GET', 'POST', 'DELETE'],
     url: '/mcp',
     preHandler: guard,
+    config: {
+      rateLimit: {
+        max: 120,
+        timeWindow: '1 minute',
+        // Key by bearer token so each agent gets its own bucket. Guessing a
+        // 256-bit token is infeasible; malformed/missing tokens fall back to IP.
+        keyGenerator: (request) => {
+          const token = parseBearerToken(request.headers.authorization)
+          return token === null ? request.ip : `mcp:${hashToken(token)}`
+        },
+      },
+    },
     handler: async (request, reply) => {
       const headers = new Headers()
       for (const [key, value] of Object.entries(request.headers)) {
@@ -258,8 +271,17 @@ export function mountMcpServer(app: FastifyInstance, options: MountMcpServerOpti
       // trying to read the (already drained) request stream again.
       const response = await handler.fetch(webRequest, { parsedBody: request.body })
 
+      // `hijack()` bypasses Fastify's normal header flush. Copy the headers set
+      // by Helmet, rate-limit and CORS before taking over the raw socket.
+      const baseHeaders = reply.getHeaders()
       reply.hijack()
       reply.raw.statusCode = response.status
+
+      for (const [key, value] of Object.entries(baseHeaders)) {
+        if (value === undefined) continue
+        reply.raw.setHeader(key, value as string | number | string[])
+      }
+
       response.headers.forEach((value, key) => reply.raw.setHeader(key, value))
 
       if (response.body === null) {

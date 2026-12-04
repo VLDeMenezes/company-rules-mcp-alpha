@@ -97,6 +97,9 @@ estructura:
 "name": "proyecto-pagos-agent",
 "tokenHash": "<sha256>",
 "active": true,
+"scopes": ["rules:read"],
+"expiresAt": "2027-02-23T15:00:00.000Z",
+"owner": "equipo-pagos",
 "createdAt": "2026-11-25T15:00:00.000Z",
 "lastUsedAt": null
 }
@@ -108,7 +111,7 @@ Bootstrap inicial: Si data/users.json no existe al arrancar, crear automáticame
 
 Sesión humana (UI + /api/\*):
 
-POST /api/auth/login valida email + password y establece una cookie firmada HttpOnly; SameSite=Strict; Path=/.
+POST /api/auth/login valida email + password y establece una cookie firmada HttpOnly; SameSite=Strict; Path=/. En producción se usa el prefijo `__Host-crr_session` (Secure, Path=/, sin Domain).
 
 Todos los endpoints bajo /api/rules, /api/users y /api/tokens requieren sesión válida y usuario active: true.
 
@@ -119,6 +122,17 @@ Requiere cabecera Authorization: Bearer <token>.
 Valida el hash del token contra data/mcp-tokens.json (active: true).
 
 Aislamiento: Un token MCP no autentica rutas /api/\*, y una cookie de sesión humana no reemplaza el control de solo lectura del protocolo MCP.
+
+Hardening HTTP:
+
+- Helmet: CSP, `nosniff`, `Referrer-Policy`, `frame-ancestors 'none'` y HSTS en producción.
+- Rate limit global y límites estrictos en login, creación de tokens y `/mcp` (store en memoria, una sola instancia).
+- CORS deshabilitado por defecto; allowlist exacta vía `CORS_ORIGINS` si hay clientes browser.
+- Validación de `Origin` en métodos mutantes de `/api/*`.
+- `/docs` deshabilitado en producción por defecto (`DOCS_ENABLED=true` para habilitarlo).
+- `/healthz` público y sin datos sensibles para el healthcheck del contenedor/ALB.
+- `TRUST_PROXY` configurable para el ALB; `PUBLIC_BASE_URL` obligatorio en producción.
+- Tokens MCP con expiración, scope `rules:read`, comparación en tiempo constante y `lastUsedAt` con throttle.
 
 ## 5. Contratos de API REST (Humanos)
 
@@ -149,7 +163,7 @@ PATCH /api/users/:id — Actualiza role, githubUsername, active o resetea passwo
 
 GET /api/tokens — Lista tokens MCP (sin el secreto en claro).
 
-POST /api/tokens — Genera token nuevo { name } y devuelve el token en claro una única vez.
+POST /api/tokens — Genera token nuevo { name, expiresInDays?, owner? } con scope `rules:read` y devuelve el token en claro una única vez.
 
 DELETE /api/tokens/:id — Revoca token (active: false).
 
