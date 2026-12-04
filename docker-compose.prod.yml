@@ -1,0 +1,25 @@
+# Production compose for a single Lightsail/EC2 host behind Caddy.
+#
+#   cp .env.example .env.production   # then edit it (see docs/DEPLOY-AWS.md)
+#   mkdir -p data && sudo chown -R 1000:1000 data
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# The app only listens on localhost; Caddy terminates TLS and proxies to it.
+services:
+  app:
+    build: .
+    image: company-rules-mcp:latest
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATA_DIR: /data
+      # Caddy is the only proxy in front of the app, so trust one hop.
+      TRUST_PROXY: "1"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/data

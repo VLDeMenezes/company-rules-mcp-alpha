@@ -1,0 +1,17 @@
+# /etc/caddy/Caddyfile
+#
+# Replace rules.example.com with your domain. Caddy obtains and renews the
+# Let's Encrypt certificate automatically once DNS points to this host and
+# ports 80/443 are open in the Lightsail firewall.
+rules.example.com {
+	encode zstd gzip
+
+	# Keep the MCP streaming responses unbuffered.
+	reverse_proxy 127.0.0.1:3000 {
+		flush_interval -1
+	}
+
+	# The app already sends CSP, HSTS and the rest via Helmet. Removing the
+	# Server header avoids advertising the proxy version.
+	header -Server
+}
