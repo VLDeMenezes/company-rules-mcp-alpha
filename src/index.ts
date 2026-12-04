@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import { buildApp } from './app.js'
-import { loadConfig } from './config.js'
-import { ensureDir } from './storage/fs-utils.js'
+import { assertInitialAdminPasswordIsStrong, loadConfig } from './config.js'
+import { ensureDir, pathExists } from './storage/fs-utils.js'
 import { seedInitialAdmin } from './storage/seed.js'
+import { usersFilePath } from './storage/users.repo.js'
 
 // Load .env when present. Node's loadEnvFile does not override variables that
 // are already set in the environment.
@@ -13,6 +14,8 @@ if (existsSync('.env')) {
 const config = loadConfig()
 
 await ensureDir(config.dataDir)
+
+assertInitialAdminPasswordIsStrong(config, await pathExists(usersFilePath(config.dataDir)))
 
 const admin = await seedInitialAdmin({
   dataDir: config.dataDir,

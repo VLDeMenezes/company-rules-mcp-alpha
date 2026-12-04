@@ -2,6 +2,12 @@ import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'f
 import { toPublicUser, type PublicUser, type UserRole, type UsersRepo } from '../storage/users.repo.js'
 
 export const SESSION_COOKIE_NAME = 'session'
+/**
+ * `__Host-` cookies require Secure, Path=/ and no Domain. They prevent a
+ * subdomain from overwriting the session cookie. Development runs over HTTP,
+ * so the plain name is kept outside production.
+ */
+export const PRODUCTION_SESSION_COOKIE_NAME = '__Host-crr_session'
 export const SESSION_TTL_SECONDS = 8 * 60 * 60
 
 declare module 'fastify' {
@@ -67,6 +73,7 @@ export function getSessionUser(request: FastifyRequest): PublicUser {
 
 export function createSessionGuards(options: SessionGuardsOptions): SessionGuards {
   const { usersRepo, secureCookies } = options
+  const cookieName = secureCookies ? PRODUCTION_SESSION_COOKIE_NAME : SESSION_COOKIE_NAME
 
   async function rejectUnauthorized(reply: FastifyReply): Promise<void> {
     await reply.code(401).send({
@@ -75,7 +82,7 @@ export function createSessionGuards(options: SessionGuardsOptions): SessionGuard
   }
 
   const requireSession: preHandlerAsyncHookHandler = async (request, reply) => {
-    const cookieValue = request.cookies[SESSION_COOKIE_NAME]
+    const cookieValue = request.cookies[cookieName]
     if (!cookieValue) return rejectUnauthorized(reply)
 
     const unsigned = request.unsignCookie(cookieValue)
@@ -109,7 +116,7 @@ export function createSessionGuards(options: SessionGuardsOptions): SessionGuard
 
   function setSessionCookie(reply: FastifyReply, userId: string): void {
     const expiresAt = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS
-    reply.setCookie(SESSION_COOKIE_NAME, `${userId}.${expiresAt}`, {
+    reply.setCookie(cookieName, `${userId}.${expiresAt}`, {
       signed: true,
       path: '/',
       httpOnly: true,
@@ -120,7 +127,7 @@ export function createSessionGuards(options: SessionGuardsOptions): SessionGuard
   }
 
   function clearSessionCookie(reply: FastifyReply): void {
-    reply.clearCookie(SESSION_COOKIE_NAME, {
+    reply.clearCookie(cookieName, {
       path: '/',
       httpOnly: true,
       sameSite: 'strict',

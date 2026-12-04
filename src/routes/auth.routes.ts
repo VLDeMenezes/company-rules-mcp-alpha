@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
-import { verifyPassword } from '../auth/crypto.js'
+import { hashPassword, verifyPassword } from '../auth/crypto.js'
 import { getSessionUser, toSessionUser, type SessionGuards } from '../auth/session.guard.js'
 import type { UsersRepo } from '../storage/users.repo.js'
 
@@ -14,22 +14,34 @@ export interface AuthRoutesOptions {
   guards: SessionGuards
 }
 
+// Used to keep login timing similar for unknown users and existing users.
+const DUMMY_PASSWORD_HASH = hashPassword('company-rules-dummy-password')
+
 export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, options) => {
   const { usersRepo, guards } = options
 
-  app.post('/login', async (request, reply) => {
-    const body = loginBodySchema.parse(request.body)
-    const user = await usersRepo.findByEmail(body.email)
+  app.post(
+    '/login',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const body = loginBodySchema.parse(request.body)
+      const user = await usersRepo.findByEmail(body.email)
 
-    if (!user || !user.active || !verifyPassword(body.password, user.passwordHash)) {
-      return reply.code(401).send({
-        error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' },
-      })
-    }
+      const passwordMatches = verifyPassword(
+        body.password,
+        user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+      )
 
-    guards.setSessionCookie(reply, user.id)
-    return reply.send(toSessionUser(user))
-  })
+      if (!user || !user.active || !passwordMatches) {
+        return reply.code(401).send({
+          error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' },
+        })
+      }
+
+      guards.setSessionCookie(reply, user.id)
+      return reply.send(toSessionUser(user))
+    },
+  )
 
   app.post('/logout', async (_request, reply) => {
     guards.clearSessionCookie(reply)
