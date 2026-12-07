@@ -32,4 +32,4 @@ Servidor interno en Node.js + TypeScript + Fastify que centraliza reglas de la c
 
 ## Referencia de diseño
 
-Consulta `SPEC.md` antes de crear módulos nuevos, modificar contratos de API o alterar la estructura de `data/`.
+Consulta `/docs/SPEC.md` antes de crear módulos nuevos, modificar contratos de API o alterar la estructura de `data/`.
